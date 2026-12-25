@@ -160,6 +160,49 @@
     let dragScrollTop = 0;
     let imgMovedDuringClick = false;
 
+    function callJsonp(params = {}, timeoutMs = 15000) {
+      return new Promise((resolve, reject) => {
+        const cbName = 'vpJsonpCb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+        const script = document.createElement('script');
+        let done = false;
+
+        const cleanup = () => {
+          if (timer) clearTimeout(timer);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        };
+
+        const timer = setTimeout(() => {
+          if (done) return;
+          done = true;
+          cleanup();
+          reject(new Error('Hết thời gian chờ phản hồi từ Apps Script.'));
+        }, timeoutMs);
+
+        window[cbName] = (json) => {
+          if (done) return;
+          done = true;
+          cleanup();
+          if (json && json.error) {
+            reject(new Error(json.error));
+          } else {
+            resolve(json || {});
+          }
+        };
+
+        script.onerror = () => {
+          if (done) return;
+          done = true;
+          cleanup();
+          reject(new Error('Không thể tải dữ liệu JSONP từ Apps Script.'));
+        };
+
+        const query = new URLSearchParams({ ...params, callback: cbName });
+        script.src = `${APPS_SCRIPT_API_URL}?${query.toString()}`;
+        document.body.appendChild(script);
+      });
+    }
+
     async function callApi(action, data = {}) {
       const response = await fetch(APPS_SCRIPT_API_URL, {
         method: 'POST',
@@ -263,15 +306,15 @@
         currentUserEmail = '';
 
         if (currentGoogleIdToken) {
-          const payload = await callApi('getInitialPayloadWithToken', {
+          const payload = await callJsonp({
+            action: 'getInitialPayloadWithToken',
             idToken: currentGoogleIdToken
           });
           data = payload && Array.isArray(payload.posters) ? payload.posters : [];
           serverVotes = payload && Array.isArray(payload.votedPosters) ? payload.votedPosters.map(String) : [];
           currentUserEmail = payload && payload.userEmail ? String(payload.userEmail).trim().toLowerCase() : '';
         } else {
-          const res = await fetch(`${APPS_SCRIPT_API_URL}?action=posters`);
-          const json = await res.json();
+          const json = await callJsonp({ action: 'posters' });
           data = json && Array.isArray(json.data) ? json.data : [];
         }
 
