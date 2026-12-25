@@ -49,14 +49,6 @@
       </div>
       <div id="loginControls" class="flex flex-wrap items-center gap-2 shrink-0">
         <div id="gsiBtnContainer" class="min-h-[38px]"></div>
-        <button
-          id="openTabFallbackBtn"
-          type="button"
-          onclick="openDirectExecTab()"
-          class="hidden bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition shadow-sm"
-        >
-          Mở tab riêng để đăng nhập
-        </button>
       </div>
     </div>
 
@@ -150,7 +142,7 @@
     const MAX_VOTES = 3;
     const LOGIN_REQUIRED_MSG = 'Bạn cần đăng nhập vào email mới bình chọn được.';
     const GOOGLE_CLIENT_ID = '59784110652-k2j96kbei5m20geeiqrjg64g4mca1gu4.apps.googleusercontent.com';
-    const DIRECT_WEBAPP_URL = ''; // Tùy chọn: dán link /exec nếu muốn bật nút mở tab riêng dự phòng
+    const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/AKfycbwnALQBTQNjaEN1jm2eJWGoLDRRdP0OmK8sjS9eI1SRLBDPshywrak5Eem0pyK9ZMto8g/exec';
     const HEADER_BG_IMAGE = 'https://drive.google.com/file/d/1hMigQd0agD2PxVX_Ta8VSxEdrk-PP1aW/view?usp=drive_link';
 
     let posters = [];
@@ -167,6 +159,29 @@
     let dragScrollLeft = 0;
     let dragScrollTop = 0;
     let imgMovedDuringClick = false;
+
+    async function callApi(action, data = {}) {
+      const response = await fetch(APPS_SCRIPT_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify({ action, ...data })
+      });
+
+      const text = await response.text();
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch (e) {
+        throw new Error('Phản hồi từ server không hợp lệ. Vui lòng kiểm tra lại hàm doPost trong Code.gs.');
+      }
+
+      if (json && json.error) {
+        throw new Error(json.error);
+      }
+      return json;
+    }
 
     function isLoggedIn() {
       return Boolean(currentGoogleIdToken && currentUserEmail);
@@ -187,17 +202,11 @@
       document.getElementById('voteCountBadge').textContent = `${myVotes.length}/${MAX_VOTES}`;
     }
 
-    function openDirectExecTab() {
-      const target = DIRECT_WEBAPP_URL || window.location.href;
-      window.open(target, '_blank', 'noopener,noreferrer');
-    }
-
     function renderAuthBanner() {
       const banner = document.getElementById('loginNoticeBanner');
       const icon = document.getElementById('loginNoticeIcon');
       const text = document.getElementById('loginNoticeText');
       const controls = document.getElementById('loginControls');
-      const fallbackBtn = document.getElementById('openTabFallbackBtn');
 
       if (!banner || !icon || !text || !controls) return;
 
@@ -211,9 +220,6 @@
         icon.textContent = '⚠️';
         text.textContent = LOGIN_REQUIRED_MSG;
         controls.classList.remove('hidden');
-        if (fallbackBtn && DIRECT_WEBAPP_URL) {
-          fallbackBtn.classList.remove('hidden');
-        }
       }
     }
 
@@ -229,11 +235,6 @@
     function initGoogleSignIn() {
       const container = document.getElementById('gsiBtnContainer');
       if (!container) return;
-
-      if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith('YOUR_OAUTH_CLIENT_ID')) {
-        container.innerHTML = '<button type="button" onclick="showToast(\'Chưa cấu hình GOOGLE_CLIENT_ID.\')" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition shadow-sm">Đăng nhập email để bình chọn</button>';
-        return;
-      }
 
       if (!window.google || !google.accounts || !google.accounts.id) {
         setTimeout(initGoogleSignIn, 300);
@@ -255,39 +256,40 @@
       });
     }
 
-    function loadPosters() {
-      google.script.run
-        .withSuccessHandler((payload) => {
-          const data = payload && Array.isArray(payload.posters) ? payload.posters : [];
-          const serverVotes = payload && Array.isArray(payload.votedPosters) ? payload.votedPosters.map(String) : [];
-          currentUserEmail = payload && payload.userEmail ? String(payload.userEmail).trim().toLowerCase() : '';
+    async function loadPosters() {
+      try {
+        const payload = await callApi('getInitialPayloadWithToken', {
+          idToken: currentGoogleIdToken
+        });
 
-          if (!currentUserEmail) {
-            currentGoogleIdToken = '';
-            myVotes = [];
-          } else {
-            myVotes = serverVotes;
-          }
+        const data = payload && Array.isArray(payload.posters) ? payload.posters : [];
+        const serverVotes = payload && Array.isArray(payload.votedPosters) ? payload.votedPosters.map(String) : [];
+        currentUserEmail = payload && payload.userEmail ? String(payload.userEmail).trim().toLowerCase() : '';
 
-          posters = data;
-          renderAuthBanner();
-          updateVoteBadge();
-          renderLeaderboard();
-          renderGrid();
-          if (currentModalPosterId) {
-            updateModalState(currentModalPosterId);
-          }
-        })
-        .withFailureHandler((err) => {
-          currentUserEmail = '';
+        if (!currentUserEmail) {
           currentGoogleIdToken = '';
           myVotes = [];
-          renderAuthBanner();
-          updateVoteBadge();
-          const msg = (err && err.message) ? err.message : 'Không thể tải dữ liệu poster.';
-          showToast(msg);
-        })
-        .getInitialPayloadWithToken(currentGoogleIdToken);
+        } else {
+          myVotes = serverVotes;
+        }
+
+        posters = data;
+        renderAuthBanner();
+        updateVoteBadge();
+        renderLeaderboard();
+        renderGrid();
+        if (currentModalPosterId) {
+          updateModalState(currentModalPosterId);
+        }
+      } catch (err) {
+        currentUserEmail = '';
+        currentGoogleIdToken = '';
+        myVotes = [];
+        renderAuthBanner();
+        updateVoteBadge();
+        const msg = (err && err.message) ? err.message : 'Không thể tải dữ liệu poster.';
+        showToast(msg);
+      }
     }
 
     function renderLeaderboard() {
@@ -508,7 +510,7 @@
       }).join('');
     }
 
-    function handleVote(posterId) {
+    async function handleVote(posterId) {
       if (!isLoggedIn()) {
         showToast(LOGIN_REQUIRED_MSG);
         const banner = document.getElementById('loginNoticeBanner');
@@ -533,28 +535,29 @@
       renderGrid();
       updateModalState(idStr);
 
-      google.script.run
-        .withSuccessHandler((res) => {
-          pendingIds.delete(idStr);
-          if (res && res.ok) {
-            myVotes = Array.isArray(res.votedPosters) ? res.votedPosters.map(String) : myVotes;
-            const target = posters.find(p => String(p.id) === idStr);
-            if (target) target.votes = res.votes;
+      try {
+        const res = await callApi('voteWithGoogleToken', {
+          posterId: idStr,
+          idToken: currentGoogleIdToken
+        });
+        pendingIds.delete(idStr);
+        if (res && res.ok) {
+          myVotes = Array.isArray(res.votedPosters) ? res.votedPosters.map(String) : myVotes;
+          const target = posters.find(p => String(p.id) === idStr);
+          if (target) target.votes = res.votes;
 
-            showToast(`Đã ghi nhận phiếu (${myVotes.length}/${MAX_VOTES})!`);
-            updateVoteBadge();
-            renderLeaderboard();
-            renderGrid();
-            updateModalState(idStr);
-          }
-        })
-        .withFailureHandler((err) => {
-          pendingIds.delete(idStr);
-          const msg = (err && err.message) ? err.message : 'Không thể ghi nhận phiếu.';
-          loadPosters();
-          showToast(msg);
-        })
-        .voteWithGoogleToken(idStr, currentGoogleIdToken);
+          showToast(`Đã ghi nhận phiếu (${myVotes.length}/${MAX_VOTES})!`);
+          updateVoteBadge();
+          renderLeaderboard();
+          renderGrid();
+          updateModalState(idStr);
+        }
+      } catch (err) {
+        pendingIds.delete(idStr);
+        const msg = (err && err.message) ? err.message : 'Không thể ghi nhận phiếu.';
+        loadPosters();
+        showToast(msg);
+      }
     }
 
     function updateModalState(posterId) {
