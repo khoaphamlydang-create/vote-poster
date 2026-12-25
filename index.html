@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bình Chọn Poster Dự Thi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    .poster-aspect {
+      aspect-ratio: 3 / 4;
+    }
+    .header-mai-bg {
+      background-color: #fefce8;
+      background-image: var(--header-bg-url, none);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen font-sans">
+
+  <!-- Header -->
+  <header id="siteHeader" class="header-mai-bg text-slate-900 shadow-md sticky top-0 z-30 border-b border-amber-200/80">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex-1 min-w-0">
+        <h1 class="text-base sm:text-xl font-bold tracking-tight leading-snug text-slate-900">
+          BÌNH CHỌN POSTER TỔNG KẾT HOẠT ĐỘNG BỆNH VIỆN 2026 VÀ MỪNG XUÂN ĐINH MÙI 2027
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-700 mt-1">
+          Mỗi người được bình chọn tối đa <strong class="text-slate-900">3 tác phẩm</strong>
+        </p>
+      </div>
+      <div class="flex items-center justify-end gap-3 shrink-0">
+        <div class="bg-white/80 backdrop-blur-sm px-3.5 py-2 rounded-xl text-sm font-medium text-slate-800 border border-amber-200 shadow-sm">
+          Đã chọn: <span id="voteCountBadge" class="font-bold text-indigo-700">0/3</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 pt-6 pb-6 space-y-6">
+    <!-- Thông báo & nút đăng nhập Gmail -->
+    <div id="loginNoticeBanner" class="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 text-sm font-medium flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
+      <div class="flex items-center gap-2.5">
+        <span id="loginNoticeIcon" class="text-lg">⚠️</span>
+        <span id="loginNoticeText">Bạn cần đăng nhập vào email mới bình chọn được.</span>
+      </div>
+      <div id="loginControls" class="flex flex-wrap items-center gap-2 shrink-0">
+        <div id="gsiBtnContainer" class="min-h-[38px]"></div>
+        <button
+          id="openTabFallbackBtn"
+          type="button"
+          onclick="openDirectExecTab()"
+          class="hidden bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition shadow-sm"
+        >
+          Mở tab riêng để đăng nhập
+        </button>
+      </div>
+    </div>
+
+    <!-- BẢNG XẾP HẠNG -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+          <span>🏆</span> Bảng Xếp Hạng (Top 3)
+        </h2>
+        <span id="totalVotesLabel" class="text-xs font-medium text-slate-500">Tổng lượt bình chọn: 0</span>
+      </div>
+      <div id="leaderboard" class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5 items-end pt-2">
+        <div class="col-span-full text-sm text-slate-400">Đang tải dữ liệu...</div>
+      </div>
+    </section>
+
+    <!-- Ô tìm kiếm -->
+    <section class="flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center">
+      <input
+        id="searchInput"
+        type="text"
+        oninput="renderGrid()"
+        placeholder="Tìm theo mã số, tên poster hoặc tác giả..."
+        class="w-full sm:w-96 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      />
+    </section>
+
+    <!-- Lưới Poster -->
+    <section id="posterGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      <div class="col-span-full text-center py-12 text-slate-400">Đang tải danh sách poster từ Google Sheets...</div>
+    </section>
+  </main>
+
+  <!-- Modal Xem Chi Tiết -->
+  <div id="detailModal" class="fixed inset-0 bg-black/75 z-50 hidden overflow-y-auto overscroll-contain" onclick="closeModal(event)">
+    <div class="min-h-full w-full flex items-center justify-center p-2 sm:p-4 pb-24 sm:pb-4">
+      <div class="bg-white rounded-2xl max-w-6xl w-full max-h-[85vh] shadow-2xl grid grid-cols-1 md:grid-cols-[7fr_3fr] overflow-hidden" onclick="event.stopPropagation()">
+        <div
+          id="modalImageStage"
+          class="bg-slate-900 p-3 max-h-[85vh] overflow-auto relative select-none"
+        >
+          <img
+            id="modalImage"
+            src=""
+            alt="Poster"
+            draggable="false"
+            referrerpolicy="no-referrer"
+            onclick="toggleModalZoom()"
+            class="block w-full h-auto rounded-lg cursor-zoom-in transition-[width] duration-150"
+          />
+          <div class="sticky bottom-2 left-2 w-fit bg-slate-900/80 text-white text-xs px-2.5 py-1 rounded-lg pointer-events-none">
+            Click để zoom (1x / 2x), cuộn hoặc kéo chuột để xem hết ảnh
+          </div>
+        </div>
+        <div class="p-4 sm:p-5 flex flex-col justify-between space-y-4 overflow-y-auto max-h-[85vh] border-t md:border-t-0 md:border-l border-slate-200">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <span id="modalCode" class="px-2.5 py-1 bg-indigo-100 text-indigo-700 text-xs font-bold rounded-lg"></span>
+              <button type="button" onclick="hideModal()" class="text-slate-500 hover:text-slate-800 text-2xl leading-none font-bold px-2 py-1">&times;</button>
+            </div>
+            <h3 id="modalTitle" class="text-base sm:text-lg font-bold text-slate-900 leading-snug"></h3>
+            <p id="modalAuthor" class="text-xs sm:text-sm text-slate-600 font-medium"></p>
+            <hr class="border-slate-200" />
+            <p id="modalDescription" class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line"></p>
+          </div>
+          <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+            <div>
+              <span class="text-xs text-slate-500 block">Lượt bình chọn</span>
+              <span id="modalVotes" class="text-xl font-bold text-indigo-600">0</span>
+            </div>
+            <button id="modalVoteBtn" type="button" class="px-4 py-2.5 rounded-xl font-semibold text-sm transition shadow-sm"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Thanh nút bình chọn cố định dưới đáy trên điện thoại khi mở modal -->
+    <div id="mobileModalBar" class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 px-4 py-3 flex sm:hidden items-center justify-between gap-3 shadow-lg z-[60]" onclick="event.stopPropagation()">
+      <div>
+        <span class="text-[11px] text-slate-500 block">Lượt bình chọn</span>
+        <span id="mobileModalVotes" class="text-lg font-bold text-indigo-600">0</span>
+      </div>
+      <button id="mobileModalVoteBtn" type="button" class="px-4 py-2.5 rounded-xl font-semibold text-xs transition shadow-sm"></button>
+    </div>
+  </div>
+
+  <!-- Toast thông báo -->
+  <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
+
+  <script>
+    const MAX_VOTES = 3;
+    const LOGIN_REQUIRED_MSG = 'Bạn cần đăng nhập vào email mới bình chọn được.';
+    const GOOGLE_CLIENT_ID = '59784110652-k2j96kbei5m20geeiqrjg64g4mca1gu4.apps.googleusercontent.com';
+    const DIRECT_WEBAPP_URL = ''; // Tùy chọn: dán link /exec nếu muốn bật nút mở tab riêng dự phòng
+    const HEADER_BG_IMAGE = 'https://drive.google.com/file/d/1hMigQd0agD2PxVX_Ta8VSxEdrk-PP1aW/view?usp=drive_link';
+
+    let posters = [];
+    let currentUserEmail = '';
+    let currentGoogleIdToken = '';
+    let myVotes = [];
+    let pendingIds = new Set();
+    let currentModalPosterId = null;
+
+    let modalZoomScale = 1;
+    let isDraggingImage = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragScrollLeft = 0;
+    let dragScrollTop = 0;
+    let imgMovedDuringClick = false;
+
+    function isLoggedIn() {
+      return Boolean(currentGoogleIdToken && currentUserEmail);
+    }
+
+    function hasReachedMaxVotes() {
+      return myVotes.length >= MAX_VOTES;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      setTimeout(() => toast.classList.add('opacity-0'), 3500);
+    }
+
+    function updateVoteBadge() {
+      document.getElementById('voteCountBadge').textContent = `${myVotes.length}/${MAX_VOTES}`;
+    }
+
+    function openDirectExecTab() {
+      const target = DIRECT_WEBAPP_URL || window.location.href;
+      window.open(target, '_blank', 'noopener,noreferrer');
+    }
+
+    function renderAuthBanner() {
+      const banner = document.getElementById('loginNoticeBanner');
+      const icon = document.getElementById('loginNoticeIcon');
+      const text = document.getElementById('loginNoticeText');
+      const controls = document.getElementById('loginControls');
+      const fallbackBtn = document.getElementById('openTabFallbackBtn');
+
+      if (!banner || !icon || !text || !controls) return;
+
+      if (isLoggedIn()) {
+        banner.className = 'bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl px-4 py-3 text-sm font-medium flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm';
+        icon.textContent = '✅';
+        text.innerHTML = `Đang đăng nhập với email: <strong>${currentUserEmail}</strong>`;
+        controls.classList.add('hidden');
+      } else {
+        banner.className = 'bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 text-sm font-medium flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm';
+        icon.textContent = '⚠️';
+        text.textContent = LOGIN_REQUIRED_MSG;
+        controls.classList.remove('hidden');
+        if (fallbackBtn && DIRECT_WEBAPP_URL) {
+          fallbackBtn.classList.remove('hidden');
+        }
+      }
+    }
+
+    function handleCredentialResponse(response) {
+      if (!response || !response.credential) {
+        showToast(LOGIN_REQUIRED_MSG);
+        return;
+      }
+      currentGoogleIdToken = response.credential;
+      loadPosters();
+    }
+
+    function initGoogleSignIn() {
+      const container = document.getElementById('gsiBtnContainer');
+      if (!container) return;
+
+      if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith('YOUR_OAUTH_CLIENT_ID')) {
+        container.innerHTML = '<button type="button" onclick="showToast(\'Chưa cấu hình GOOGLE_CLIENT_ID.\')" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition shadow-sm">Đăng nhập email để bình chọn</button>';
+        return;
+      }
+
+      if (!window.google || !google.accounts || !google.accounts.id) {
+        setTimeout(initGoogleSignIn, 300);
+        return;
+      }
+
+      google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: handleCredentialResponse,
+        auto_select: false
+      });
+
+      container.innerHTML = '';
+      google.accounts.id.renderButton(container, {
+        theme: 'filled_amber',
+        size: 'medium',
+        text: 'signin_with',
+        shape: 'pill'
+      });
+    }
+
+    function loadPosters() {
+      google.script.run
+        .withSuccessHandler((payload) => {
+          const data = payload && Array.isArray(payload.posters) ? payload.posters : [];
+          const serverVotes = payload && Array.isArray(payload.votedPosters) ? payload.votedPosters.map(String) : [];
+          currentUserEmail = payload && payload.userEmail ? String(payload.userEmail).trim().toLowerCase() : '';
+
+          if (!currentUserEmail) {
+            currentGoogleIdToken = '';
+            myVotes = [];
+          } else {
+            myVotes = serverVotes;
+          }
+
+          posters = data;
+          renderAuthBanner();
+          updateVoteBadge();
+          renderLeaderboard();
+          renderGrid();
+          if (currentModalPosterId) {
+            updateModalState(currentModalPosterId);
+          }
+        })
+        .withFailureHandler((err) => {
+          currentUserEmail = '';
+          currentGoogleIdToken = '';
+          myVotes = [];
+          renderAuthBanner();
+          updateVoteBadge();
+          const msg = (err && err.message) ? err.message : 'Không thể tải dữ liệu poster.';
+          showToast(msg);
+        })
+        .getInitialPayloadWithToken(currentGoogleIdToken);
+    }
+
+    function renderLeaderboard() {
+      const totalVotes = posters.reduce((sum, p) => sum + (Number(p.votes) || 0), 0);
+      const totalLabel = document.getElementById('totalVotesLabel');
+      if (totalLabel) {
+        totalLabel.innerHTML = `Tổng lượt bình chọn: <strong class="text-indigo-700">${totalVotes}</strong>`;
+      }
+
+      const container = document.getElementById('leaderboard');
+      if (!container) return;
+
+      const top3 = [...posters].sort((a, b) => (Number(b.votes) || 0) - (Number(a.votes) || 0)).slice(0, 3);
+      if (!top3.length) {
+        container.innerHTML = '<div class="col-span-full text-sm text-slate-400 text-center py-6">Chưa có dữ liệu poster.</div>';
+        return;
+      }
+
+      const styles = [
+        {
+          badge: '🥇 Hạng 1',
+          orderClass: 'order-1 md:order-2 md:-mt-3',
+          cardClass: 'bg-gradient-to-b from-amber-50 via-yellow-50/40 to-white border-amber-300 shadow-lg ring-1 ring-amber-200',
+          badgeClass: 'bg-amber-500 text-white shadow-sm',
+          barClass: 'bg-gradient-to-r from-amber-400 to-yellow-500',
+          voteClass: 'text-amber-700',
+          imgRing: 'ring-2 ring-amber-400'
+        },
+        {
+          badge: '🥈 Hạng 2',
+          orderClass: 'order-2 md:order-1 md:mt-2',
+          cardClass: 'bg-gradient-to-b from-slate-100/90 via-slate-50/50 to-white border-slate-300 shadow-md',
+          badgeClass: 'bg-slate-600 text-white shadow-sm',
+          barClass: 'bg-gradient-to-r from-slate-400 to-slate-500',
+          voteClass: 'text-slate-700',
+          imgRing: 'ring-2 ring-slate-300'
+        },
+        {
+          badge: '🥉 Hạng 3',
+          orderClass: 'order-3 md:order-3 md:mt-4',
+          cardClass: 'bg-gradient-to-b from-orange-50 via-amber-50/30 to-white border-orange-200 shadow-md',
+          badgeClass: 'bg-orange-600 text-white shadow-sm',
+          barClass: 'bg-gradient-to-r from-orange-400 to-amber-500',
+          voteClass: 'text-orange-700',
+          imgRing: 'ring-2 ring-orange-300'
+        }
+      ];
+
+      container.className = 'grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5 items-end pt-2';
+
+      container.innerHTML = top3.map((p, idx) => {
+        const s = styles[idx];
+        const votes = Number(p.votes) || 0;
+        const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
+        const safeImg = normalizeImageUrl(p.imageUrl);
+        const idStr = String(p.id);
+
+        return `
+          <div
+            onclick="openModal('${idStr}')"
+            class="${s.orderClass} ${s.cardClass} rounded-2xl border p-4 cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-xl flex flex-col gap-3 relative overflow-hidden"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="${s.badgeClass} text-xs font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1">
+                ${s.badge}
+              </span>
+              <span class="text-xs font-bold text-slate-600 bg-white/90 border border-slate-200 px-2 py-0.5 rounded-lg">
+                ${p.code}
+              </span>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <div class="w-16 h-20 rounded-xl overflow-hidden shrink-0 bg-slate-200 ${s.imgRing} shadow-sm">
+                <img
+                  src="${safeImg}"
+                  alt="${p.title}"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                  class="w-full h-full object-cover"
+                />
+              </div>
+              <div class="min-w-0 flex-1">
+                <h3 class="font-bold text-slate-900 text-sm leading-snug line-clamp-2" title="${p.title}">
+                  ${p.title}
+                </h3>
+                <p class="text-xs text-slate-500 truncate mt-1" title="${p.author}">
+                  ${p.author}
+                </p>
+              </div>
+            </div>
+
+            <div class="pt-1 space-y-1.5">
+              <div class="flex items-baseline justify-between text-xs">
+                <span class="font-extrabold text-lg ${s.voteClass}">
+                  ${votes} <span class="text-xs font-medium text-slate-500">phiếu</span>
+                </span>
+                <span class="font-semibold text-slate-600">${pct}% tổng phiếu</span>
+              </div>
+              <div class="w-full bg-slate-200/80 h-2.5 rounded-full overflow-hidden">
+                <div class="${s.barClass} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function removeVietnameseAccents(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .trim();
+    }
+
+    function normalizeImageUrl(url) {
+      const clean = String(url || '').trim();
+      if (!clean) return '';
+      const match = clean.match(/(?:\/d\/|[?&]id=|open\?id=)([a-zA-Z0-9_-]{20,})/);
+      if (match && match[1]) {
+        return `https://lh3.googleusercontent.com/d/${match[1]}`;
+      }
+      return clean;
+    }
+
+    function applyHeaderBackground() {
+      const header = document.getElementById('siteHeader');
+      if (!header) return;
+      const url = normalizeImageUrl(HEADER_BG_IMAGE);
+      if (!url) {
+        header.style.removeProperty('--header-bg-url');
+        return;
+      }
+
+      const tester = new Image();
+      tester.referrerPolicy = 'no-referrer';
+      tester.onload = () => {
+        header.style.setProperty('--header-bg-url', `url("${url}")`);
+      };
+      tester.onerror = () => {
+        header.style.removeProperty('--header-bg-url');
+      };
+      tester.src = url;
+    }
+
+    function renderGrid() {
+      const searchEl = document.getElementById('searchInput');
+      const keyword = searchEl ? removeVietnameseAccents(searchEl.value) : '';
+      const grid = document.getElementById('posterGrid');
+      const loggedIn = isLoggedIn();
+      const reachedMax = hasReachedMaxVotes();
+
+      const filtered = posters.filter(p => {
+        if (!keyword) return true;
+        const code = removeVietnameseAccents(p.code);
+        const title = removeVietnameseAccents(p.title);
+        const author = removeVietnameseAccents(p.author);
+        return code.includes(keyword) || title.includes(keyword) || author.includes(keyword);
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="col-span-full text-center py-10 text-slate-400">Không tìm thấy poster phù hợp.</div>';
+        return;
+      }
+
+      grid.innerHTML = filtered.map(p => {
+        const idStr = String(p.id);
+        const voted = loggedIn && myVotes.includes(idStr);
+        const isBusy = pendingIds.has(idStr);
+        const isDisabled = isBusy || voted || (loggedIn && reachedMax);
+        const safeImg = normalizeImageUrl(p.imageUrl);
+
+        let btnText = '+ Bình chọn';
+        let btnStyle = 'bg-indigo-600 text-white hover:bg-indigo-700';
+        if (!loggedIn) {
+          btnText = 'Đăng nhập để vote';
+          btnStyle = 'bg-amber-600 text-white hover:bg-amber-700';
+        } else if (isBusy) {
+          btnText = 'Đang lưu...';
+        } else if (voted) {
+          btnText = '✓ Đã bình chọn';
+          btnStyle = 'bg-emerald-600 text-white cursor-default';
+        } else if (reachedMax) {
+          btnText = 'Đã đủ 3 phiếu';
+          btnStyle = 'bg-slate-300 text-slate-600 cursor-not-allowed';
+        }
+
+        return `
+          <article class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col">
+            <div class="relative poster-aspect bg-slate-100 cursor-pointer overflow-hidden group" onclick="openModal('${idStr}')">
+              <img src="${safeImg}" alt="${p.title}" loading="lazy" referrerpolicy="no-referrer" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+              <span class="absolute top-3 left-3 bg-slate-900/80 text-white text-xs font-bold px-2.5 py-1 rounded-lg">${p.code}</span>
+              <span class="absolute bottom-3 right-3 bg-white/90 text-slate-800 text-xs font-semibold px-2.5 py-1 rounded-lg shadow">👁️ Xem chi tiết</span>
+            </div>
+            <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
+              <div>
+                <h3 class="font-bold text-slate-900 text-base line-clamp-2 mt-0.5 cursor-pointer hover:text-indigo-600" onclick="openModal('${idStr}')">${p.title}</h3>
+                <p class="text-xs text-slate-500 mt-1">Tác giả: ${p.author}</p>
+              </div>
+              <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+                <div class="text-sm font-bold text-slate-700">
+                  ❤️ <span id="votes-${idStr}">${p.votes}</span> <span class="font-normal text-xs text-slate-500">phiếu</span>
+                </div>
+                <button
+                  type="button"
+                  onclick="handleVote('${idStr}')"
+                  ${isDisabled ? 'disabled' : ''}
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold transition ${btnStyle} disabled:opacity-80"
+                >
+                  ${btnText}
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function handleVote(posterId) {
+      if (!isLoggedIn()) {
+        showToast(LOGIN_REQUIRED_MSG);
+        const banner = document.getElementById('loginNoticeBanner');
+        if (banner) banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+
+      const idStr = String(posterId);
+      if (pendingIds.has(idStr)) return;
+
+      if (myVotes.includes(idStr)) {
+        showToast('Mỗi phiếu đã ghi nhận không thể hủy hoặc đổi.');
+        return;
+      }
+
+      if (hasReachedMaxVotes()) {
+        showToast(`Email này đã dùng hết ${MAX_VOTES} lượt bình chọn.`);
+        return;
+      }
+
+      pendingIds.add(idStr);
+      renderGrid();
+      updateModalState(idStr);
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          pendingIds.delete(idStr);
+          if (res && res.ok) {
+            myVotes = Array.isArray(res.votedPosters) ? res.votedPosters.map(String) : myVotes;
+            const target = posters.find(p => String(p.id) === idStr);
+            if (target) target.votes = res.votes;
+
+            showToast(`Đã ghi nhận phiếu (${myVotes.length}/${MAX_VOTES})!`);
+            updateVoteBadge();
+            renderLeaderboard();
+            renderGrid();
+            updateModalState(idStr);
+          }
+        })
+        .withFailureHandler((err) => {
+          pendingIds.delete(idStr);
+          const msg = (err && err.message) ? err.message : 'Không thể ghi nhận phiếu.';
+          loadPosters();
+          showToast(msg);
+        })
+        .voteWithGoogleToken(idStr, currentGoogleIdToken);
+    }
+
+    function updateModalState(posterId) {
+      if (String(currentModalPosterId) !== String(posterId)) return;
+      const p = posters.find(item => String(item.id) === String(posterId));
+      if (!p) return;
+
+      const idStr = String(p.id);
+      const loggedIn = isLoggedIn();
+      const voted = loggedIn && myVotes.includes(idStr);
+      const reachedMax = hasReachedMaxVotes();
+      const isBusy = pendingIds.has(idStr);
+      const isDisabled = isBusy || voted || (loggedIn && reachedMax);
+
+      let btnText = '+ Bình chọn';
+      let colorClass = 'bg-indigo-600 text-white hover:bg-indigo-700';
+      if (!loggedIn) {
+        btnText = 'Đăng nhập để vote';
+        colorClass = 'bg-amber-600 text-white hover:bg-amber-700';
+      } else if (isBusy) {
+        btnText = 'Đang lưu...';
+      } else if (voted) {
+        btnText = '✓ Đã bình chọn';
+        colorClass = 'bg-emerald-600 text-white cursor-default';
+      } else if (reachedMax) {
+        btnText = 'Đã đủ 3 phiếu';
+        colorClass = 'bg-slate-300 text-slate-600 cursor-not-allowed';
+      }
+
+      document.getElementById('modalVotes').textContent = p.votes;
+      const modalBtn = document.getElementById('modalVoteBtn');
+      modalBtn.textContent = btnText;
+      modalBtn.className = `px-4 py-2.5 rounded-xl font-semibold text-sm transition shadow-sm ${colorClass} disabled:opacity-80`;
+      modalBtn.disabled = isDisabled;
+      modalBtn.onclick = () => handleVote(idStr);
+
+      const mobileVotes = document.getElementById('mobileModalVotes');
+      const mobileBtn = document.getElementById('mobileModalVoteBtn');
+      if (mobileVotes && mobileBtn) {
+        mobileVotes.textContent = p.votes;
+        mobileBtn.textContent = btnText;
+        mobileBtn.className = `px-4 py-2.5 rounded-xl font-semibold text-xs transition shadow-sm ${colorClass} disabled:opacity-80`;
+        mobileBtn.disabled = isDisabled;
+        mobileBtn.onclick = () => handleVote(idStr);
+      }
+    }
+
+    function applyModalZoom(scale) {
+      const stage = document.getElementById('modalImageStage');
+      const imgEl = document.getElementById('modalImage');
+      if (!stage || !imgEl) return;
+
+      modalZoomScale = Math.min(2.5, Math.max(1, Number(scale.toFixed(2))));
+      imgEl.style.transform = 'none';
+
+      if (modalZoomScale <= 1) {
+        imgEl.style.width = '100%';
+        imgEl.style.maxWidth = '100%';
+        imgEl.style.height = 'auto';
+        imgEl.style.maxHeight = 'none';
+        imgEl.classList.remove('cursor-zoom-out', 'cursor-grabbing');
+        imgEl.classList.add('cursor-zoom-in');
+        stage.scrollLeft = 0;
+        stage.scrollTop = 0;
+      } else {
+        const baseWidth = Math.max(260, stage.clientWidth - 24);
+        imgEl.classList.remove('cursor-zoom-in');
+        imgEl.style.maxWidth = 'none';
+        imgEl.style.maxHeight = 'none';
+        imgEl.style.height = 'auto';
+        imgEl.style.width = `${Math.round(baseWidth * modalZoomScale)}px`;
+        imgEl.classList.add('cursor-zoom-out');
+      }
+    }
+
+    function toggleModalZoom() {
+      if (imgMovedDuringClick) {
+        imgMovedDuringClick = false;
+        return;
+      }
+      applyModalZoom(modalZoomScale > 1 ? 1 : 2);
+    }
+
+    (function bindModalPanAndZoom() {
+      const stage = document.getElementById('modalImageStage');
+      const imgEl = document.getElementById('modalImage');
+      if (!stage || !imgEl) return;
+
+      stage.addEventListener('wheel', function (e) {
+        if (modalZoomScale > 1 || e.deltaY < 0) {
+          e.preventDefault();
+          const step = e.deltaY < 0 ? 0.25 : -0.25;
+          applyModalZoom(modalZoomScale + step);
+        }
+      }, { passive: false });
+
+      imgEl.addEventListener('mousedown', function (e) {
+        if (modalZoomScale <= 1 || e.button !== 0) return;
+        isDraggingImage = true;
+        imgMovedDuringClick = false;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        dragScrollLeft = stage.scrollLeft;
+        dragScrollTop = stage.scrollTop;
+        imgEl.classList.add('cursor-grabbing');
+        e.preventDefault();
+      });
+
+      window.addEventListener('mousemove', function (e) {
+        if (!isDraggingImage) return;
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+          imgMovedDuringClick = true;
+        }
+        stage.scrollLeft = dragScrollLeft - dx;
+        stage.scrollTop = dragScrollTop - dy;
+      });
+
+      window.addEventListener('mouseup', function () {
+        if (!isDraggingImage) return;
+        isDraggingImage = false;
+        imgEl.classList.remove('cursor-grabbing');
+      });
+    })();
+
+    function openModal(posterId) {
+      const p = posters.find(item => String(item.id) === String(posterId));
+      if (!p) return;
+
+      currentModalPosterId = String(p.id);
+      const imgEl = document.getElementById('modalImage');
+      imgEl.src = '';
+      imgEl.src = normalizeImageUrl(p.imageUrl);
+
+      document.getElementById('modalCode').textContent = p.code;
+      document.getElementById('modalTitle').textContent = p.title;
+      document.getElementById('modalAuthor').textContent = 'Tác giả: ' + p.author;
+      document.getElementById('modalDescription').textContent = p.description || 'Chưa có mô tả chi tiết.';
+      updateModalState(currentModalPosterId);
+      applyModalZoom(1);
+
+      const modal = document.getElementById('detailModal');
+      modal.classList.remove('hidden');
+      modal.scrollTop = 0;
+      document.body.style.overflow = 'hidden';
+    }
+
+    function hideModal() {
+      const modal = document.getElementById('detailModal');
+      modal.classList.add('hidden');
+      currentModalPosterId = null;
+      applyModalZoom(1);
+      document.body.style.overflow = '';
+    }
+
+    function closeModal(event) {
+      if (event && event.target && event.target.id === 'detailModal') {
+        hideModal();
+      }
+    }
+
+    applyHeaderBackground();
+    renderAuthBanner();
+    initGoogleSignIn();
+    loadPosters();
+  </script>
+</body>
+</html>
