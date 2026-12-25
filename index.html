@@ -142,7 +142,7 @@
     const MAX_VOTES = 3;
     const LOGIN_REQUIRED_MSG = 'Bạn cần đăng nhập vào email mới bình chọn được.';
     const GOOGLE_CLIENT_ID = '59784110652-k2j96kbei5m20geeiqrjg64g4mca1gu4.apps.googleusercontent.com';
-    const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/AKfycbwnALQBTQNjaEN1jm2eJWGoLDRRdP0OmK8sjS9eI1SRLBDPshywrak5Eem0pyK9ZMto8g/exec';
+    const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/AKfycbxOBMZxoMv_E1-RMuS5GyIQDvEEtbJ5HbeHLN40UBpq8IpGqCgXth4f79XcwGpHAQ41NA/exec';
     const HEADER_BG_IMAGE = 'https://drive.google.com/file/d/1hMigQd0agD2PxVX_Ta8VSxEdrk-PP1aW/view?usp=drive_link';
 
     let posters = [];
@@ -258,13 +258,22 @@
 
     async function loadPosters() {
       try {
-        const payload = await callApi('getInitialPayloadWithToken', {
-          idToken: currentGoogleIdToken
-        });
+        let data = [];
+        let serverVotes = [];
+        currentUserEmail = '';
 
-        const data = payload && Array.isArray(payload.posters) ? payload.posters : [];
-        const serverVotes = payload && Array.isArray(payload.votedPosters) ? payload.votedPosters.map(String) : [];
-        currentUserEmail = payload && payload.userEmail ? String(payload.userEmail).trim().toLowerCase() : '';
+        if (currentGoogleIdToken) {
+          const payload = await callApi('getInitialPayloadWithToken', {
+            idToken: currentGoogleIdToken
+          });
+          data = payload && Array.isArray(payload.posters) ? payload.posters : [];
+          serverVotes = payload && Array.isArray(payload.votedPosters) ? payload.votedPosters.map(String) : [];
+          currentUserEmail = payload && payload.userEmail ? String(payload.userEmail).trim().toLowerCase() : '';
+        } else {
+          const res = await fetch(`${APPS_SCRIPT_API_URL}?action=posters`);
+          const json = await res.json();
+          data = json && Array.isArray(json.data) ? json.data : [];
+        }
 
         if (!currentUserEmail) {
           currentGoogleIdToken = '';
@@ -273,7 +282,11 @@
           myVotes = serverVotes;
         }
 
-        posters = data;
+        posters = data.map(p => ({
+          ...p,
+          imageUrl: String(p.imageUrl || '').replace(/[\r\n]+/g, '').trim()
+        }));
+
         renderAuthBanner();
         updateVoteBadge();
         renderLeaderboard();
@@ -408,7 +421,7 @@
     }
 
     function normalizeImageUrl(url) {
-      const clean = String(url || '').trim();
+      const clean = String(url || '').replace(/[\r\n]+/g, '').trim();
       if (!clean) return '';
       const match = clean.match(/(?:\/d\/|[?&]id=|open\?id=)([a-zA-Z0-9_-]{20,})/);
       if (match && match[1]) {
